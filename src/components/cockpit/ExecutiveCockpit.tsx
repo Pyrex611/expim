@@ -18,7 +18,6 @@ import type {
 import { CommandBar } from './CommandBar';
 import { CommandPalette } from './CommandPalette';
 import { ExpenseBreakdownPanel } from './ExpenseBreakdownPanel';
-import { InsightsBanner } from './InsightsBanner';
 import { KpiStrip } from './KpiStrip';
 import { UnitEconomicsPanel } from './UnitEconomicsPanel';
 
@@ -139,7 +138,9 @@ export function ExecutiveCockpit({ initialData }: ExecutiveCockpitProps) {
         toast.error('Failed to restore demo baseline.');
         return;
       }
-      toast.success('Demo dataset restored to exact baseline (1,610 ₽ profit / 2,800 ₽ stock).');
+      toast.success(
+        'Demo dataset restored to exact baseline (1,610 ₽ profit / 2,800 ₽ stock).',
+      );
       await fetchAnalytics(dateFrom, dateTo, marketplace);
     } catch {
       toast.error('Network error while resetting demo dataset.');
@@ -182,6 +183,7 @@ export function ExecutiveCockpit({ initialData }: ExecutiveCockpitProps) {
         isRefreshing={isRefreshing}
         isSyncing={isSyncing}
         isResetting={isResetting}
+        insights={data.insights}
         onPeriodChange={handlePeriodChange}
         onMarketplaceChange={handleMarketplaceChange}
         onOpenCommandPalette={() => setPaletteOpen(true)}
@@ -189,6 +191,7 @@ export function ExecutiveCockpit({ initialData }: ExecutiveCockpitProps) {
         onResetDemo={() => void handleResetDemo()}
         onOpenReceiptDrawer={() => setReceiptDrawerOpen(true)}
         onOpenSaleDrawer={() => setSaleDrawerOpen(true)}
+        onNavigateToLots={() => setActiveTab('lots')}
       />
 
       <main className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6">
@@ -197,8 +200,6 @@ export function ExecutiveCockpit({ initialData }: ExecutiveCockpitProps) {
         ) : (
           <>
             <KpiStrip data={data} />
-
-            <InsightsBanner insights={data.insights} />
 
             <section
               aria-label="Unit Economics and Expense Leakage"
