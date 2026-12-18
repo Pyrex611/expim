@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run TypeScript typecheck
+      - name: Run Next.js typegen & TypeScript check
         run: npm run typecheck
 
       - name: Run ESLint
