@@ -50,7 +50,7 @@ function CustomUnitEconomicsTooltip({ active, payload }: CustomTooltipProps) {
   const item = payload[0].payload;
 
   return (
-    <div className="min-w-[220px] rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+    <div className="min-w-[225px] rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
       <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
         <span className="text-xs font-semibold text-slate-900">{item.productName}</span>
         <ChannelBadge code={item.marketplaceCode} />
@@ -105,30 +105,35 @@ export function UnitEconomicsPanel({
 }: UnitEconomicsPanelProps) {
   const [viewMode, setViewMode] = useState<'chart' | 'matrix'>('chart');
 
-  const chartData: ChartItem[] = metrics.map((m) => ({
-    label: `${m.productName.length > 14 ? `${m.productName.slice(0, 14)}…` : m.productName} · ${m.marketplaceCode}`,
-    productName: m.productName,
-    marketplaceCode: m.marketplaceCode,
-    revenueRub: m.netRevenueMinor / 100,
-    cogsRub: m.cogsMinor / 100,
-    expensesRub: m.totalExpensesMinor / 100,
-    netProfitRub: Math.max(0, m.netProfitMinor / 100),
-    revenueMinor: m.netRevenueMinor,
-    cogsMinor: m.cogsMinor,
-    expensesMinor: m.totalExpensesMinor,
-    netProfitMinor: m.netProfitMinor,
-    marginPct: m.marginPct,
-  }));
+  const chartData: ChartItem[] = metrics.map((m) => {
+    const channelLabel = m.marketplaceCode === 'OZON' ? 'Ozon' : 'WB';
+    const shortName =
+      m.productName.length > 14 ? `${m.productName.slice(0, 14)}…` : m.productName;
+    return {
+      label: `${shortName} · ${channelLabel}`,
+      productName: m.productName,
+      marketplaceCode: m.marketplaceCode,
+      revenueRub: m.netRevenueMinor / 100,
+      cogsRub: m.cogsMinor / 100,
+      expensesRub: m.totalExpensesMinor / 100,
+      netProfitRub: Math.max(0, m.netProfitMinor / 100),
+      revenueMinor: m.netRevenueMinor,
+      cogsMinor: m.cogsMinor,
+      expensesMinor: m.totalExpensesMinor,
+      netProfitMinor: m.netProfitMinor,
+      marginPct: m.marginPct,
+    };
+  });
 
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] lg:col-span-8">
+    <div className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-5 lg:col-span-8">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">
-            Unit Economics by Product &amp; Marketplace
+            Unit Economics by Product &amp; Channel
           </h2>
           <p className="text-xs text-slate-500">
-            Revenue stack decomposed into FIFO COGS, Marketplace Fees, and Net Profit
+            Revenue stack decomposed into FIFO COGS, channel fees, and net profit
           </p>
         </div>
 
@@ -191,7 +196,7 @@ export function UnitEconomicsPanel({
               <BarChart
                 data={chartData}
                 margin={{ top: 8, right: 12, left: 0, bottom: 4 }}
-                barSize={44}
+                barSize={52}
               >
                 <CartesianGrid
                   strokeDasharray="3 3"

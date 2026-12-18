@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Info, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import type { ExecutiveInsight } from '@/lib/domain/types';
 import { cn } from '@/lib/utils';
 
@@ -7,8 +7,8 @@ export function InsightsBanner({ insights }: { insights: ExecutiveInsight[] }) {
 
   return (
     <section
-      aria-label="Executive Insights"
-      className="grid grid-cols-1 gap-3 md:grid-cols-3"
+      aria-label="Executive Signals"
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
     >
       {insights.map((insight) => {
         const styleMap = {
@@ -40,11 +40,8 @@ export function InsightsBanner({ insights }: { insights: ExecutiveInsight[] }) {
           >
             <div className="mt-0.5 shrink-0">{styleMap.icon}</div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-semibold">
-                <span>{insight.title}</span>
-                <Sparkles className="h-3 w-3 opacity-40" />
-              </div>
-              <p className="mt-0.5 text-[11px] leading-relaxed opacity-80">
+              <div className="text-xs font-semibold">{insight.title}</div>
+              <p className="mt-0.5 text-[11px] leading-relaxed opacity-85">
                 {insight.description}
               </p>
             </div>
