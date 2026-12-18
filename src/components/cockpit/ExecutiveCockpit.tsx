@@ -67,7 +67,6 @@ export function ExecutiveCockpit({ initialData }: ExecutiveCockpitProps) {
     [],
   );
 
-  // Global Cmd+K / Ctrl+K shortcut
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -218,6 +217,15 @@ export function ExecutiveCockpit({ initialData }: ExecutiveCockpitProps) {
               data={data}
               onResetFilters={handleResetFilters}
             />
+
+            <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-4 pb-6 text-[11px] text-slate-500">
+              <span>
+                EXPIM Management Analytics Prototype · Chronological FIFO Ledger &amp; Dual-Engine SQL (PostgreSQL 16 + SQLite)
+              </span>
+              <span className="font-mono text-slate-400">
+                Press ⌘K / Ctrl+K for Quick Actions
+              </span>
+            </footer>
           </>
         )}
       </main>

@@ -1,22 +1,24 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Inter, JetBrains_Mono } from 'next/font/google';
 import { AppProviders } from '@/components/providers/AppProviders';
 import './globals.css';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
+const fontSans = Inter({
+  variable: '--font-inter',
+  subsets: ['latin', 'cyrillic'],
+  display: 'swap',
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
+const fontMono = JetBrains_Mono({
+  variable: '--font-jetbrains-mono',
+  subsets: ['latin', 'cyrillic'],
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'EXPIM Analytics — Multi-Marketplace Management & FIFO Cockpit',
+  title: 'EXPIM Analytics — Unit Economics & FIFO Inventory Cockpit',
   description:
-    'Real-time FIFO unit economics, channel profitability, and inventory capital tracking across Ozon and Wildberries.',
+    'Executive management analytics, lot-accurate FIFO COGS, and unit economics across Ozon and Wildberries.',
 };
 
 export default function RootLayout({
@@ -25,10 +27,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} min-h-screen bg-[#F8FAFC] text-slate-900 antialiased`}
-      >
+    <html lang="en" className={`${fontSans.variable} ${fontMono.variable}`}>
+      <body className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 antialiased">
         <AppProviders>{children}</AppProviders>
       </body>
     </html>
