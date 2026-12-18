@@ -1,35 +1,126 @@
-import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
-import './globals.css';
+name: "EXPIM CI/CD Verification"
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
-  subsets: ['latin'],
-});
+on:
+  push:
+    branches:
+      - 'main'
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+      - 'ci/**'
+      - 'docs/**'
+  pull_request:
+    branches:
+      - 'main'
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
-  subsets: ['latin'],
-});
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-export const metadata: Metadata = {
-  title: 'EXPIM Analytics — Multi-Marketplace Management & FIFO Cockpit',
-  description:
-    'Real-time FIFO unit economics, channel profitability, and inventory capital tracking across Ozon and Wildberries.',
-};
+jobs:
+  quality:
+    name: "TypeScript & ESLint"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        {children}
-      </body>
-    </html>
-  );
-}
+      - name: "Setup Node.js 22"
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: "Install dependencies"
+        run: npm ci
+
+      - name: "Verify Vitest binary availability"
+        run: npx vitest --version
+
+      - name: "Run Next.js typegen & TypeScript check"
+        run: npm run typecheck
+
+      - name: "Run ESLint"
+        run: npm run lint
+
+  test-sqlite:
+    name: "Unit & SQLite Integration Tests"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+
+      - name: "Setup Node.js 22"
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: "Install dependencies"
+        run: npm ci
+
+      - name: "Execute Pure FIFO & SQLite (:memory:) Suite"
+        env:
+          CI_DB_DIALECT: sqlite
+        run: |
+          npm test
+          echo "### SQLite & Pure Domain Suite Passed" >> "$GITHUB_STEP_SUMMARY"
+
+  test-postgres:
+    name: "PostgreSQL 16 Integration Tests"
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: expim
+          POSTGRES_PASSWORD: expim_ci_password
+          POSTGRES_DB: expim_test
+        ports:
+          - '5432:5432'
+        options: '--health-cmd "pg_isready -U expim -d expim_test" --health-interval 10s --health-timeout 5s --health-retries 5'
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+
+      - name: "Setup Node.js 22"
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: "Install dependencies"
+        run: npm ci
+
+      - name: "Execute Integration & SQL CTE Suite against PostgreSQL 16"
+        env:
+          CI_DB_DIALECT: postgres
+          DATABASE_URL: postgresql://expim:expim_ci_password@localhost:5432/expim_test
+        run: |
+          npm test
+          echo "### PostgreSQL 16 Integration Suite Passed" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: "Production Next.js Build Gate"
+    needs:
+      - quality
+      - test-sqlite
+      - test-postgres
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+
+      - name: "Setup Node.js 22"
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: "Install dependencies"
+        run: npm ci
+
+      - name: "Compile Next.js production bundle"
+        run: |
+          npm run build
+          echo "### Production Next.js Build Verified" >> "$GITHUB_STEP_SUMMARY"
