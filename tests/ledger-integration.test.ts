@@ -7,22 +7,25 @@ import { getDashboardAnalytics } from '@/lib/services/analytics-service';
 import { createReceipt, createSale } from '@/lib/services/ledger-service';
 
 describe('Dual-DB Ledger & Authoritative SQL CTE Integration', () => {
-  let db: DbAdapter;
+  let db: DbAdapter | undefined;
 
   beforeAll(async () => {
     db = await createTestDb();
   });
 
   beforeEach(async () => {
+    if (!db) throw new Error('Test database failed to initialize.');
     await resetAndSeedDatabase(db);
   });
 
   afterAll(async () => {
-    await db.close();
+    if (db) {
+      await db.close();
+    }
   });
 
   it('computes exact ground-truth KPIs and product x marketplace PnL via SQL CTEs', async () => {
-    const analytics = await getDashboardAnalytics(db, {
+    const analytics = await getDashboardAnalytics(db!, {
       from: '2026-12-01',
       to: '2026-12-07',
       marketplace: 'ALL',
@@ -71,7 +74,7 @@ describe('Dual-DB Ledger & Authoritative SQL CTE Integration', () => {
   });
 
   it('evaluates point-in-time inventory capital as of dateTo across sub-periods', async () => {
-    const midWeek = await getDashboardAnalytics(db, {
+    const midWeek = await getDashboardAnalytics(db!, {
       from: '2026-12-01',
       to: '2026-12-05',
       marketplace: 'ALL',
@@ -84,7 +87,7 @@ describe('Dual-DB Ledger & Authoritative SQL CTE Integration', () => {
     expect(midWeek.kpis.unitsInStock).toBe(7);
     expect(midWeek.kpis.capitalInStockMinor).toBe(500000);
 
-    const lateWeek = await getDashboardAnalytics(db, {
+    const lateWeek = await getDashboardAnalytics(db!, {
       from: '2026-12-06',
       to: '2026-12-07',
       marketplace: 'ALL',
@@ -101,7 +104,7 @@ describe('Dual-DB Ledger & Authoritative SQL CTE Integration', () => {
 
   it('rolls back failed sale atomically and handles backdated receipts + unattributed ads cleanly', async () => {
     // 1. Add unattributed channel ad expense (sale_id = NULL) -> must not cause Cartesian inflation
-    await db.execute(
+    await db!.execute(
       `INSERT INTO financial_transactions (
          marketplace_id, product_id, sale_id, occurred_at, category, amount_minor, note
        ) VALUES (1, 1, NULL, '2026-12-05', 'ADS', 10000, 'Promo campaign')`,
@@ -109,7 +112,7 @@ describe('Dual-DB Ledger & Authoritative SQL CTE Integration', () => {
 
     // 2. Attempt invalid sale (Product A only has 1 unit left, try selling 2)
     await expect(
-      createSale(db, {
+      createSale(db!, {
         soldAt: '2026-12-08',
         marketplaceCode: 'OZON',
         productId: 1,
@@ -122,18 +125,18 @@ describe('Dual-DB Ledger & Authoritative SQL CTE Integration', () => {
     ).rejects.toThrow(InsufficientStockError);
 
     // Confirm failed sale left zero orphan sales or commissions
-    const afterFailed = await getDashboardAnalytics(db, {
+    const afterFailed = await getDashboardAnalytics(db!, {
       from: '2026-12-01',
       to: '2026-12-31',
       marketplace: 'ALL',
     });
     expect(afterFailed.salesLedger).toHaveLength(3);
-    expect(afterFailed.kpis.totalExpensesMinor).toBe(139000); // 1,290 + 100 promo
+    expect(afterFailed.kpis.totalExpensesMinor).toBe(139000);
     expect(afterFailed.kpis.unattributedExpensesMinor).toBe(10000);
     expect(afterFailed.kpis.netProfitMinor).toBe(151000);
 
     // 3. Add backdated receipt on Dec 2 (1 x 700 ₽) -> replays Product A FIFO cleanly
-    await createReceipt(db, {
+    await createReceipt(db!, {
       receivedAt: '2026-12-02',
       productId: 1,
       quantity: 1,
@@ -141,13 +144,13 @@ describe('Dual-DB Ledger & Authoritative SQL CTE Integration', () => {
       supplierName: 'Express Restock',
     });
 
-    const afterBackdate = await getDashboardAnalytics(db, {
+    const afterBackdate = await getDashboardAnalytics(db!, {
       from: '2026-12-01',
       to: '2026-12-31',
       marketplace: 'ALL',
     });
-    expect(afterBackdate.kpis.fifoCogsMinor).toBe(370000); // 4,000 -> 3,700 (300 saved)
+    expect(afterBackdate.kpis.fifoCogsMinor).toBe(370000);
     expect(afterBackdate.kpis.unitsInStock).toBe(5);
-    expect(afterBackdate.kpis.capitalInStockMinor).toBe(380000); // 2x1000 + 3x600
+    expect(afterBackdate.kpis.capitalInStockMinor).toBe(380000);
   });
 });

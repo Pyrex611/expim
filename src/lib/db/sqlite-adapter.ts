@@ -5,8 +5,33 @@ import type { DbAdapter, DbExecutor } from './adapter';
 
 const SAFEPOINT_NAME_REGEX = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
-function toSqliteNumberedSql(pgSql: string): string {
-  return pgSql.replace(/\$(\d+)/g, '?$1');
+/**
+ * Translates PostgreSQL positional placeholders ($1, $2, ...) into anonymous SQLite `?`
+ * placeholders in left-to-right order, skipping SQL comments and string literals.
+ * Supports repeated placeholder references (e.g., $3 used multiple times in CTEs).
+ */
+function convertPgSqlToSqlite(
+  pgSql: string,
+  params: readonly unknown[] = [],
+): { sql: string; orderedParams: unknown[] } {
+  const orderedParams: unknown[] = [];
+  const sql = pgSql.replace(
+    /(--[^\r\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*')|\$(\d+)/g,
+    (_match, ignoredSegment: string | undefined, indexStr: string | undefined) => {
+      if (ignoredSegment !== undefined) {
+        return ignoredSegment;
+      }
+      const idx = Number(indexStr) - 1;
+      if (idx < 0 || idx >= params.length) {
+        throw new Error(
+          `Missing SQL parameter $${indexStr} (provided ${params.length} parameters).`,
+        );
+      }
+      orderedParams.push(params[idx]);
+      return '?';
+    },
+  );
+  return { sql, orderedParams };
 }
 
 function createSqliteExecutor(db: BetterSqlite3.Database): DbExecutor {
@@ -14,28 +39,31 @@ function createSqliteExecutor(db: BetterSqlite3.Database): DbExecutor {
     dialect: 'sqlite',
 
     async query<T = Record<string, unknown>>(
-      sql: string,
+      pgSql: string,
       params: unknown[] = [],
     ): Promise<T[]> {
-      const stmt = db.prepare(toSqliteNumberedSql(sql));
-      return stmt.all(...params) as T[];
+      const { sql, orderedParams } = convertPgSqlToSqlite(pgSql, params);
+      const stmt = db.prepare(sql);
+      return stmt.all(...orderedParams) as T[];
     },
 
     async queryOne<T = Record<string, unknown>>(
-      sql: string,
+      pgSql: string,
       params: unknown[] = [],
     ): Promise<T | null> {
-      const stmt = db.prepare(toSqliteNumberedSql(sql));
-      const row = stmt.get(...params) as T | undefined;
+      const { sql, orderedParams } = convertPgSqlToSqlite(pgSql, params);
+      const stmt = db.prepare(sql);
+      const row = stmt.get(...orderedParams) as T | undefined;
       return row ?? null;
     },
 
     async execute(
-      sql: string,
+      pgSql: string,
       params: unknown[] = [],
     ): Promise<{ rowCount: number }> {
-      const stmt = db.prepare(toSqliteNumberedSql(sql));
-      const info = stmt.run(...params);
+      const { sql, orderedParams } = convertPgSqlToSqlite(pgSql, params);
+      const stmt = db.prepare(sql);
+      const info = stmt.run(...orderedParams);
       return { rowCount: info.changes };
     },
 
@@ -150,7 +178,6 @@ export class SqliteAdapter implements DbAdapter {
   }
 
   async transaction<T>(fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
-    // Serialize async transactions on single SQLite connection to prevent nested tx errors
     const previousLock = this.txLock;
     let releaseLock!: () => void;
     this.txLock = new Promise<void>((resolve) => {

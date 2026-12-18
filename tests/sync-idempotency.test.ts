@@ -8,22 +8,25 @@ import { createSale } from '@/lib/services/ledger-service';
 import { syncMarketplaceConnectors } from '@/lib/services/marketplace-sync-service';
 
 describe('Marketplace Connector SKU Mapping, Idempotency & Savepoint Isolation', () => {
-  let db: DbAdapter;
+  let db: DbAdapter | undefined;
 
   beforeAll(async () => {
     db = await createTestDb();
   });
 
   beforeEach(async () => {
+    if (!db) throw new Error('Test database failed to initialize.');
     await resetAndSeedDatabase(db);
   });
 
   afterAll(async () => {
-    await db.close();
+    if (db) {
+      await db.close();
+    }
   });
 
   it('resolves external SKUs across Ozon/WB and deduplicates repeated sync calls', async () => {
-    const firstSync = await syncMarketplaceConnectors(db);
+    const firstSync = await syncMarketplaceConnectors(db!);
     expect(firstSync).toEqual({
       processed: 2,
       inserted: 2,
@@ -32,18 +35,16 @@ describe('Marketplace Connector SKU Mapping, Idempotency & Savepoint Isolation',
       quarantined: [],
     });
 
-    const afterFirst = await getDashboardAnalytics(db, {
+    const afterFirst = await getDashboardAnalytics(db!, {
       from: '2026-12-01',
       to: '2026-12-31',
       marketplace: 'ALL',
     });
-    // Baseline 6,900 + Ozon 1,550 + WB 1,250 = 9,700 ₽
     expect(afterFirst.kpis.netRevenueMinor).toBe(970000);
-    // Baseline profit 1,610 + Ozon (1550-1000-250=300) + WB (1250-600-225=425) = 2,335 ₽
     expect(afterFirst.kpis.netProfitMinor).toBe(233500);
-    expect(afterFirst.kpis.unitsInStock).toBe(2); // 0 of A, 2 of B
+    expect(afterFirst.kpis.unitsInStock).toBe(2);
 
-    const secondSync = await syncMarketplaceConnectors(db);
+    const secondSync = await syncMarketplaceConnectors(db!);
     expect(secondSync).toEqual({
       processed: 2,
       inserted: 0,
@@ -54,8 +55,7 @@ describe('Marketplace Connector SKU Mapping, Idempotency & Savepoint Isolation',
   });
 
   it('quarantines stock-shortage events via SAVEPOINT without rolling back valid sibling events', async () => {
-    // Exhaust the final 1 unit of Product A before sync
-    await createSale(db, {
+    await createSale(db!, {
       soldAt: '2026-12-08',
       marketplaceCode: 'OZON',
       productId: 1,
@@ -66,20 +66,19 @@ describe('Marketplace Connector SKU Mapping, Idempotency & Savepoint Isolation',
       adsRub: 0,
     });
 
-    const partialSync = await syncMarketplaceConnectors(db);
-    expect(partialSync.inserted).toBe(1); // WB Product B succeeded
+    const partialSync = await syncMarketplaceConnectors(db!);
+    expect(partialSync.inserted).toBe(1);
     expect(partialSync.quarantined).toHaveLength(1);
     expect(partialSync.quarantined[0]).toMatchObject({
       marketplaceCode: 'OZON',
       externalEventId: 'OZ-POST-88412',
     });
 
-    const analytics = await getDashboardAnalytics(db, {
+    const analytics = await getDashboardAnalytics(db!, {
       from: '2026-12-01',
       to: '2026-12-31',
       marketplace: 'ALL',
     });
-    // 3 seeded + 1 manual + 1 WB synced = 5 sales
     expect(analytics.salesLedger).toHaveLength(5);
   });
 
@@ -126,13 +125,13 @@ describe('Marketplace Connector SKU Mapping, Idempotency & Savepoint Isolation',
       },
     };
 
-    const res1 = await syncMarketplaceConnectors(db, [initialConnector]);
+    const res1 = await syncMarketplaceConnectors(db!, [initialConnector]);
     expect(res1.inserted).toBe(1);
 
-    const res2 = await syncMarketplaceConnectors(db, [updatedConnector]);
+    const res2 = await syncMarketplaceConnectors(db!, [updatedConnector]);
     expect(res2.updated).toBe(1);
 
-    const analytics = await getDashboardAnalytics(db, {
+    const analytics = await getDashboardAnalytics(db!, {
       from: '2026-12-01',
       to: '2026-12-31',
       marketplace: 'ALL',
@@ -141,6 +140,6 @@ describe('Marketplace Connector SKU Mapping, Idempotency & Savepoint Isolation',
       (e) => e.category === 'ADJUSTMENT',
     );
     expect(adjustmentRow).toBeDefined();
-    expect(adjustmentRow?.amountMinor).toBe(4000); // +40 ₽ delta
+    expect(adjustmentRow?.amountMinor).toBe(4000);
   });
 });
