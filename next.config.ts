@@ -1,16 +1,10 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
+  serverExternalPackages: ['better-sqlite3', 'pg'],
+  outputFileTracingIncludes: {
+    '/': ['./src/sql/**/*', './src/lib/db/*.sql'],
+    '/api/**': ['./src/sql/**/*', './src/lib/db/*.sql'],
   },
 };
 
